@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>廚房顯示系統</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: #0f1117; color: #fff; font-family: -apple-system, "Helvetica Neue", Arial, sans-serif; min-height: 100vh; }
+
+  .header {
+    background: #1a1d27;
+    padding: 12px 20px;
+    display: -webkit-flex; display: flex;
+    -webkit-align-items: center; align-items: center;
+    -webkit-justify-content: space-between; justify-content: space-between;
+    border-bottom: 1px solid #2a2d3a;
+  }
+  .header h1 { font-size: 20px; font-weight: 700; }
+  .clock { font-size: 18px; color: #aaa; margin-left: 16px; }
+  .header-left { display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; }
+  .header-right { display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; gap: 8px; }
+
+  .stat-badge { padding: 6px 14px; border-radius: 8px; text-align: center; min-width: 60px; cursor: pointer; }
+  .stat-badge .num { font-size: 22px; font-weight: 700; }
+  .stat-badge .lbl { font-size: 11px; margin-top: 1px; }
+  .badge-red    { background: #7c2020; color: #ff6b6b; }
+  .badge-orange { background: #6b3a00; color: #ffa500; }
+  .badge-green  { background: #1a4a1a; color: #4caf50; }
+
+  .tabs { padding: 14px 20px 0; display: -webkit-flex; display: flex; gap: 8px; }
+  .tab { padding: 8px 18px; border-radius: 20px; border: none; cursor: pointer; font-size: 14px; font-weight: 600; background: #2a2d3a; color: #aaa; }
+  .tab.active { background: #fff; color: #111; }
+
+  .refresh-info { font-size: 11px; color: #555; text-align: right; padding: 6px 20px 2px; }
+
+  .grid { padding: 12px 20px; display: -webkit-flex; display: flex; -webkit-flex-wrap: wrap; flex-wrap: wrap; gap: 16px; -webkit-align-items: flex-start; align-items: flex-start; }
+
+  .card { background: #1e2130; border-radius: 12px; width: 280px; border: 1px solid #2a2d3a; overflow: hidden; }
+  .card-header { padding: 14px 16px 6px; display: -webkit-flex; display: flex; -webkit-justify-content: space-between; justify-content: space-between; -webkit-align-items: flex-start; align-items: flex-start; }
+  .table-num { font-size: 26px; font-weight: 800; color: #ffc107; }
+  .warn-icon { font-size: 20px; }
+  .order-meta { font-size: 12px; color: #888; padding: 0 16px 10px; }
+
+  .status-tag { display: inline-block; padding: 3px 10px; border-radius: 12px; font-size: 11px; font-weight: 700; margin-bottom: 4px; }
+  .tag-pending { background: #7c2020; color: #ff6b6b; }
+  .tag-cooking { background: #6b3a00; color: #ffa500; }
+  .tag-served  { background: #1a4a1a; color: #4caf50; }
+
+  .items { padding: 0 16px 6px; }
+  .item-row { display: -webkit-flex; display: flex; -webkit-justify-content: space-between; justify-content: space-between; padding: 5px 0; font-size: 14px; color: #ddd; border-bottom: 1px solid #2a2d3a; }
+  .item-row:last-child { border-bottom: none; }
+
+  .total-row { display: -webkit-flex; display: flex; -webkit-justify-content: space-between; justify-content: space-between; padding: 10px 16px; font-size: 14px; color: #aaa; border-top: 1px solid #2a2d3a; }
+  .total-row strong { color: #fff; font-size: 16px; }
+
+  .card-btn { width: 100%; padding: 14px; border: none; border-radius: 0 0 12px 12px; font-size: 15px; font-weight: 700; cursor: pointer; }
+  .btn-start { background: #ffc107; color: #111; }
+  .btn-serve { background: #4caf50; color: #fff; }
+  .btn-done  { background: #333; color: #777; }
+
+  .empty { padding: 60px 20px; text-align: center; color: #555; font-size: 16px; width: 100%; }
+  .notif-btn { width: 44px; height: 44px; background: #2a2d3a; border-radius: 10px; border: none; font-size: 20px; cursor: pointer; position: relative; color: #fff; }
+  .notif-dot { position: absolute; top: 6px; right: 6px; width: 8px; height: 8px; background: #ff4444; border-radius: 50%; }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div class="header-left">
+    <h1>廚房顯示系統</h1>
+    <span class="clock" id="clock">--:--:--</span>
+  </div>
+  <div class="header-right">
+    <div class="stat-badge badge-red" onclick="setTab('pending')">
+      <div class="num" id="countPending">0</div>
+      <div class="lbl">待處理</div>
+    </div>
+    <div class="stat-badge badge-orange" onclick="setTab('cooking')">
+      <div class="num" id="countCooking">0</div>
+      <div class="lbl">製作中</div>
+    </div>
+    <div class="stat-badge badge-green" onclick="setTab('served')">
+      <div class="num" id="countServed">0</div>
+      <div class="lbl">已出餐</div>
+    </div>
+    <button class="notif-btn" id="notifBtn" onclick="clearNotif()">🔔<span class="notif-dot" id="notifDot" style="display:none"></span></button>
+  </div>
+</div>
+
+<div class="tabs">
+  <button class="tab active" id="tab-active"  onclick="setTab('active')">進行中</button>
+  <button class="tab"        id="tab-pending" onclick="setTab('pending')">待處理</button>
+  <button class="tab"        id="tab-cooking" onclick="setTab('cooking')">製作中</button>
+  <button class="tab"        id="tab-served"  onclick="setTab('served')">已出餐</button>
+  <button class="tab"        id="tab-all"     onclick="setTab('all')">全部</button>
+</div>
+
+<div class="refresh-info" id="refreshInfo">連線中...</div>
+<div class="grid" id="orderGrid"><div class="empty">載入中...</div></div>
+
+<script>
+var APP_ID  = '6a0bd42a031e9e69833ab486';
+var API_KEY = 'd9544a2613b845ed891b2410acb46140';
+var BASE    = 'https://api.base44.com/api/apps/' + APP_ID + '/entities';
+
+var allOrders  = [];
+var currentTab = 'active';
+var knownIds   = {};
+var firstLoad  = true;
+
+// Clock
+function tickClock() {
+  var d = new Date();
+  var el = document.getElementById('clock');
+  if (el) el.textContent = ('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2)+':'+('0'+d.getSeconds()).slice(-2);
+}
+setInterval(tickClock, 1000);
+tickClock();
+
+// Fetch
+function fetchOrders() {
+  var xhr = new XMLHttpRequest();
+  xhr.open('GET', BASE + '/Orders?limit=100', true);
+  xhr.setRequestHeader('api_key', API_KEY);
+  xhr.onreadystatechange = function() {
+    if (xhr.readyState !== 4) return;
+    if (xhr.status === 200) {
+      var data = JSON.parse(xhr.responseText);
+      var orders = Array.isArray(data) ? data : (data.data || data.items || data.orders || []);
+      checkNew(orders);
+      allOrders = orders;
+      renderOrders();
+      updateCounts();
+      var now = new Date();
+      document.getElementById('refreshInfo').textContent =
+        '最後更新：'+('0'+now.getHours()).slice(-2)+':'+('0'+now.getMinutes()).slice(-2)+':'+('0'+now.getSeconds()).slice(-2)+'　每5秒自動更新';
+      firstLoad = false;
+    } else {
+      document.getElementById('refreshInfo').textContent = '取得資料失敗 ('+xhr.status+') — 重試中...';
+    }
+  };
+  xhr.send();
+}
+
+function checkNew(orders) {
+  var hasNew = false;
+  for (var i = 0; i < orders.length; i++) {
+    var id = orders[i].id || orders[i]._id;
+    if (!knownIds[id]) {
+      if (!firstLoad) hasNew = true;
+      knownIds[id] = true;
+    }
+  }
+  if (hasNew) document.getElementById('notifDot').style.display = 'block';
+}
+
+function clearNotif() { document.getElementById('notifDot').style.display = 'none'; }
+
+function setTab(tab) {
+  currentTab = tab;
+  var tabs = ['active','pending','cooking','served','all'];
+  for (var i = 0; i < tabs.length; i++) {
+    var el = document.getElementById('tab-'+tabs[i]);
+    if (el) el.className = 'tab' + (tabs[i] === tab ? ' active' : '');
+  }
+  renderOrders();
+}
+
+function getStatus(o) {
+  return (o.status || '').toLowerCase();
+}
+
+function filterOrders(orders, tab) {
+  if (tab === 'all') return orders;
+  if (tab === 'active') return orders.filter(function(o) {
+    var s = getStatus(o);
+    return s === 'pending' || s === 'cooking' || s === 'preparing' || s === '待處理' || s === '製作中';
+  });
+  if (tab === 'pending') return orders.filter(function(o) {
+    var s = getStatus(o); return s === 'pending' || s === '待處理';
+  });
+  if (tab === 'cooking') return orders.filter(function(o) {
+    var s = getStatus(o); return s === 'cooking' || s === 'preparing' || s === '製作中';
+  });
+  if (tab === 'served') return orders.filter(function(o) {
+    var s = getStatus(o); return s === 'served' || s === 'completed' || s === 'done' || s === '已出餐' || s === '完成';
+  });
+  return orders;
+}
+
+function updateCounts() {
+  document.getElementById('countPending').textContent = filterOrders(allOrders,'pending').length;
+  document.getElementById('countCooking').textContent = filterOrders(allOrders,'cooking').length;
+  document.getElementById('countServed').textContent  = filterOrders(allOrders,'served').length;
+}
+
+function renderOrders() {
+  var grid = document.getElementById('orderGrid');
+  var list = filterOrders(allOrders, currentTab);
+  if (list.length === 0) { grid.innerHTML = '<div class="empty">目前沒有訂單</div>'; return; }
+  var html = '';
+  for (var i = 0; i < list.length; i++) html += buildCard(list[i]);
+  grid.innerHTML = html;
+}
+
+function buildCard(order) {
+  var id     = order.id || order._id || '';
+  var table  = order.table_number || order.tableNumber || order.table || '?';
+  var status = getStatus(order);
+  var items  = order.items || order.order_items || [];
+  var total  = order.total || order.total_amount || 0;
+  var time   = order.created_at || order.createdAt || '';
+
+  var timeStr = '', minAgo = '';
+  if (time) {
+    var d = new Date(time);
+    timeStr = ('0'+d.getHours()).slice(-2)+':'+('0'+d.getMinutes()).slice(-2);
+    var diff = Math.floor((Date.now()-d.getTime())/60000);
+    minAgo = diff + ' 分鐘前';
+  }
+
+  var tagClass = 'tag-pending', tagLabel = '待處理';
+  if (status === 'cooking' || status === 'preparing' || status === '製作中') { tagClass = 'tag-cooking'; tagLabel = '製作中'; }
+  else if (status === 'served' || status === 'completed' || status === 'done' || status === '已出餐') { tagClass = 'tag-served'; tagLabel = '已出餐'; }
+
+  var warnHtml = '';
+  if (time && tagClass !== 'tag-served') {
+    if ((Date.now()-new Date(time).getTime())/60000 > 15) warnHtml = '<span class="warn-icon">⚠️</span>';
+  }
+
+  var itemsHtml = '';
+  for (var j = 0; j < items.length; j++) {
+    var it = items[j];
+    var name  = it.name || it.item_name || it.product_name || '品項';
+    var qty   = it.quantity || it.qty || 1;
+    var price = it.price || it.unit_price || 0;
+    itemsHtml += '<div class="item-row"><span>'+qty+' × '+esc(name)+'</span><span>NT$'+(qty*price)+'</span></div>';
+  }
+
+  var btnHtml = '';
+  if (status === 'pending' || status === '待處理')
+    btnHtml = '<button class="card-btn btn-start" onclick="updateStatus(\''+id+'\',\'cooking\')">開始製作</button>';
+  else if (status === 'cooking' || status === 'preparing' || status === '製作中')
+    btnHtml = '<button class="card-btn btn-serve" onclick="updateStatus(\''+id+'\',\'served\')">出餐完成</button>';
+  else
+    btnHtml = '<button class="card-btn btn-done" disabled>已完成</button>';
+
+  return '<div class="card">'+
+    '<div class="card-header">'+
+      '<div><span class="status-tag '+tagClass+'">'+tagLabel+'</span><br><span class="table-num">桌 '+esc(String(table))+'</span></div>'+
+      warnHtml+
+    '</div>'+
+    '<div class="order-meta">'+timeStr+(minAgo?' · '+minAgo:'')+'</div>'+
+    '<div class="items">'+itemsHtml+'</div>'+
+    '<div class="total-row"><span>合計</span><strong>NT$'+total+'</strong></div>'+
+    btnHtml+
+  '</div>';
+}
+
+function esc(s) { return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+
+function updateStatus(id, newStatus) {
+  var xhr = new XMLHttpRequest();
+  xhr.open('PATCH', BASE+'/Orders/'+id, true);
+  xhr.setRequestHeader('Content-Type', 'application/json');
+  xhr.setRequestHeader('api_key', API_KEY);
+  xhr.onreadystatechange = function() { if (xhr.readyState === 4) fetchOrders(); };
+  xhr.send(JSON.stringify({status: newStatus}));
+}
+
+fetchOrders();
+setInterval(fetchOrders, 5000);
+</script>
+</body>
+</html>
